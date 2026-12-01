@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Deadline Zero & AI Agent</title>
+  <!-- Tailwind CSS & Font Awesome -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background: radial-gradient(circle at top, #eef2ff 0%, #f3f4f6 55%, #e5e7eb 100%);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="flex justify-center min-h-screen">
+
+  <!-- กรอบแอปจำลองขนาดมือถือ -->
+  <div class="w-full max-w-md bg-white/95 backdrop-blur shadow-2xl min-h-screen flex flex-col relative pb-20 border-x border-gray-100">
+
+    <!-- Header -->
+    <header class="bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 text-white p-5 rounded-b-3xl shadow-lg">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h1 class="text-xl font-semibold flex items-center gap-2 tracking-tight">
+            <span class="w-8 h-8 rounded-xl bg-amber-300/20 border border-amber-200/30 flex items-center justify-center">
+              <i class="fa-solid fa-bell text-amber-300 text-sm"></i>
+            </span>
+            Deadline Zero
+          </h1>
+          <div class="flex items-center gap-2 mt-1.5">
+            <span id="statusBadge" class="text-[11px] bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 px-2.5 py-0.5 rounded-full inline-flex items-center">
+              <i class="fa-solid fa-circle text-[7px] text-emerald-300 mr-1.5"></i>พร้อมใช้งาน
+            </span>
+            <span class="text-[11px] text-indigo-200">Gemini 3.5 Flash-Lite</span>
+          </div>
+        </div>
+
+        <!-- ปุ่มเปิด/เช็กสถานะการแจ้งเตือน -->
+        <button
+          type="button"
+          id="enableNotifBtn"
+          onclick="requestNotifPermission()"
+          class="bg-amber-300 hover:bg-amber-400 active:scale-95 transition text-indigo-950 font-semibold text-xs px-3 py-2 rounded-2xl shadow-sm flex items-center gap-1.5 shrink-0"
+        >
+          <i class="fa-solid fa-bell"></i>
+          <span>เปิดแจ้งเตือน</span>
+        </button>
+      </div>
+
+      <!-- แถบแสดงผู้ใช้ปัจจุบัน + ปุ่มสลับบัญชี/ตั้งค่า -->
+      <div class="mt-3.5 bg-white/12 border border-white/20 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0 text-amber-200 text-xs">
+            <i class="fa-solid fa-user-shield"></i>
+          </div>
+          <div class="truncate">
+            <p class="text-[10px] text-indigo-200 leading-none">ห้องข้อมูลของรหัสผู้ใช้</p>
+            <p id="currentUserDisplay" class="text-xs font-semibold text-white truncate mt-1">กำลังตรวจสอบ...</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onclick="openUserModal()"
+          class="bg-white/20 hover:bg-white/30 active:scale-95 transition text-white text-[11px] font-medium px-3 py-1.5 rounded-xl shrink-0 flex items-center gap-1"
+        >
+          <i class="fa-solid fa-repeat"></i> เปลี่ยนผู้ใช้
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== MODAL: ตั้งค่า / สลับรหัสผู้ใช้ ==================== -->
+    <div id="userModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-user-lock text-indigo-600"></i> ตั้งค่ารหัสผู้ใช้ส่วนตัว
+          </h3>
+          <button type="button" id="closeModalBtn" onclick="closeUserModal()" class="text-slate-400 hover:text-slate-600 p-1">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <p class="text-xs text-slate-500 leading-relaxed">
+          กรอก<b>ชื่อหรือรหัสประจำตัว</b>ของคุณเพื่อแยกข้อมูล Reminder ออกจากคนอื่น (หากใช้หลายเครื่องให้กรอกรหัสเดิมข้อมูลจะซิงก์หากันทันที)
+        </p>
+
+        <form id="userSetupForm" class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อ / รหัสผู้ใช้ (ภาษาอังกฤษหรือตัวเลข)</label>
+            <input
+              type="text"
+              id="inputUserId"
+              placeholder="เช่น คุณสมปอง หรือ user01"
+              required
+              class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อ Topic ในแอป ntfy (ไม่บังคับ)</label>
+            <input
+              type="text"
+              id="inputNtfyTopic"
+              placeholder="เช่น reminder-001"
+              class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500"
+            />
+            <p class="text-[10px] text-slate-400 mt-1">* ใส่ชื่อ Topic เดียวกับที่กด Subscribe ในแอป ntfy บนมือถือของคุณ</p>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition text-white text-sm font-medium py-2.5 rounded-xl shadow-sm"
+          >
+            บันทึกและเข้าใช้งานห้องนี้
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== SECTION 1: REMINDERS ==================== -->
+    <main id="section-reminders" class="p-4 flex-1 space-y-4">
+      <!-- ฟอร์มเพิ่มรายการใหม่ -->
+      <form id="reminderForm" class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+        <input
+          type="text"
+          id="taskTitle"
+          placeholder="ต้องทำอะไร? (เช่น อ่านหนังสือสอบ, ส่งงาน)"
+          required
+          class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+        />
+
+        <div class="flex gap-2">
+          <input
+            type="datetime-local"
+            id="taskDate"
+            class="flex-1 px-3 py-2 text-xs text-slate-700 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+          />
+          <button
+            type="submit"
+            class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition text-white text-sm font-medium px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm shrink-0"
+          >
+            <i class="fa-solid fa-plus"></i> เพิ่ม
+          </button>
+        </div>
+
+        <!-- ปุ่มตั้งเวลาด่วนช่วยให้กรอกง่ายขึ้น -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+          <span class="text-[11px] text-slate-400 shrink-0 mr-0.5">ตั้งด่วน:</span>
+          <button type="button" onclick="setQuickTime(15)" class="shrink-0 text-[11px] bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 px-2.5 py-1 rounded-full transition">
+            +15 นาที
+          </button>
+          <button type="button" onclick="setQuickTime(60)" class="shrink-0 text-[11px] bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 px-2.5 py-1 rounded-full transition">
+            +1 ชม.
+          </button>
+          <button type="button" onclick="setTomorrowMorning()" class="shrink-0 text-[11px] bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 px-2.5 py-1 rounded-full transition">
+            พรุ่งนี้ 08:00
+          </button>
+        </div>
+      </form>
+
+      <!-- รายการแจ้งเตือนแยกตามหมวดหมู่ -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-sm font-semibold text-slate-700">รายการของคุณ</h2>
+          <span id="taskCount" class="text-xs font-medium bg-indigo-50 text-indigo-600 px-2.5 py-0.5 rounded-full">กำลังโหลด...</span>
+        </div>
+
+        <div id="reminderList" class="space-y-4">
+          <!-- หมวดหมู่และรายการจะถูกสร้างด้วย JS -->
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== SECTION 2: AI AGENT ==================== -->
+    <main id="section-ai" class="hidden flex-1 flex flex-col p-4 h-[calc(100vh-175px)]">
+      <!-- ปุ่มคำสั่งลัดให้ AI ช่วย -->
+      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-2">
+        <button type="button" onclick="quickAsk('ช่วยเพิ่มงานใหม่ให้หน่อย พิมพ์ชื่อและเวลาส่งให้เลย เช่น เพิ่มงาน ส่งการบ้าน พรุ่งนี้ 18:00')" class="shrink-0 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-3 py-1.5 rounded-full hover:bg-emerald-100 transition">
+          ➕ สั่งเพิ่มงานด่วน
+        </button>
+        <button type="button" onclick="quickAsk('ช่วยดูรายการแจ้งเตือนของฉันหน่อยว่าควรทำอะไรก่อนหลัง')" class="shrink-0 text-xs bg-indigo-50 text-indigo-700 border border-indigo-200/80 px-3 py-1.5 rounded-full hover:bg-indigo-100 transition">
+          ✨ จัดลำดับงานให้หน่อย
+        </button>
+        <button type="button" onclick="quickAsk('ช่วยวางแผนอ่านหนังสือและพักผ่อนสำหรับวันนี้ให้หน่อย')" class="shrink-0 text-xs bg-amber-50 text-amber-700 border border-amber-200/80 px-3 py-1.5 rounded-full hover:bg-amber-100 transition">
+          📅 วางแผนวันนี้
+        </button>
+        <button type="button" onclick="quickAsk('สรุปงานที่เลย deadline มาแล้ว และงานใกล้ถึงกำหนด 1-3 วันให้หน่อย')" class="shrink-0 text-xs bg-rose-50 text-rose-700 border border-rose-200/80 px-3 py-1.5 rounded-full hover:bg-rose-100 transition">
+          🚨 เช็กงานเร่งด่วน
+        </button>
+      </div>
+
+      <!-- กล่องข้อความแชต -->
+      <div id="chatBox" class="flex-1 overflow-y-auto space-y-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80">
+        <div class="flex items-start gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0 text-xs shadow-xs">
+            <i class="fa-solid fa-robot"></i>
+          </div>
+          <div class="bg-white p-3 rounded-2xl rounded-tl-none shadow-xs border border-slate-100 text-sm text-slate-700 max-w-[82%]">
+            สวัสดีครับ! ผมคือผู้ช่วย AI ของคุณ สั่งให้ผม<b>เพิ่มรายการ Reminder</b> จัดตารางเวลา หรือสรุปงานค้างให้ได้เลยครับ 😊
+          </div>
+        </div>
+      </div>
+
+      <!-- ช่องพิมพ์ส่งข้อความถึง AI -->
+      <form id="chatForm" class="mt-3 flex gap-2">
+        <input
+          type="text"
+          id="chatInput"
+          placeholder="เช่น เพิ่มงาน ติวเคมี 1/12/69 เที่ยงตรง..."
+          required
+          class="flex-1 px-4 py-2.5 text-sm bg-slate-100 border border-slate-200 rounded-full focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 transition"
+        />
+        <button
+          type="submit"
+          id="sendBtn"
+          class="w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm active:scale-95 transition"
+        >
+          <i class="fa-solid fa-paper-plane text-xs"></i>
+        </button>
+      </form>
+    </main>
+
+    <!-- Bottom Navigation Bar (สลับหน้าแบบ SPA) -->
+    <nav class="fixed bottom-0 w-full max-w-md bg-white/95 backdrop-blur border-t border-slate-200 flex justify-around py-2.5 px-4 shadow-lg">
+      <button type="button" onclick="switchTab('reminders')" id="tab-reminders" class="flex flex-col items-center text-indigo-600 font-medium text-xs gap-1 transition">
+        <i class="fa-solid fa-list-check text-lg"></i>
+        <span>รายการเตือน</span>
+      </button>
+      <button type="button" onclick="switchTab('ai')" id="tab-ai" class="flex flex-col items-center text-slate-400 hover:text-slate-600 font-medium text-xs gap-1 transition">
+        <i class="fa-solid fa-wand-magic-sparkles text-lg"></i>
+        <span>AI ผู้ช่วย</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== FIREBASE SDK & LOGIC ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, onSnapshot,
+      doc, updateDoc, deleteDoc, query, where, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+    import { getAI, getGenerativeModel, GoogleAIBackend, Schema } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBK3hJ4uoY5q_uJUYP12lCCwwZLC0VVa9g",
+      authDomain: "my-reminder-app-7ceac.firebaseapp.com",
+      projectId: "my-reminder-app-7ceac",
+      storageBucket: "my-reminder-app-7ceac.firebasestorage.app",
+      messagingSenderId: "404589579327",
+      appId: "1:404589579327:web:4907c44d7194b58c8ebc8a",
+      measurementId: "G-7QCSL0S9S3"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const ai = getAI(app, { backend: new GoogleAIBackend() });
+
+    const addReminderTool = {
+      functionDeclarations: [
+        {
+          name: "add_reminder",
+          description: "Add a new reminder task to the current user's Firestore database.",
+          parameters: Schema.object({
+            properties: {
+              title: Schema.string({
+                description: "The title or name of the reminder task in Thai or English."
+              }),
+              dueDate: Schema.string({
+                description: "Optional due date and time in local ISO format YYYY-MM-DDTHH:MM (e.g., 2026-12-01T12:00). Leave empty string if no specific time is given."
+              })
+            },
+            required: ["title"]
+          })
+        }
+      ]
+    };
+
+    const model = getGenerativeModel(ai, {
+      model: "gemini-3.5-flash-lite",
+      tools: [addReminderTool],
+      systemInstruction: "คุณคือผู้ช่วยส่วนตัวในแอป Reminder ตอบคำถามเป็นภาษาไทยที่สุภาพ กระชับ เข้าใจง่าย เมื่อผู้ใช้ขอให้เพิ่มงานหรือเตือนความจำ ให้เรียกใช้ฟังก์ชัน add_reminder เสมอ และแปลงปี พ.ศ. (เช่น 69 หรือ 2569) เป็นปี ค.ศ. (2026) ให้ถูกต้องตามรูปแบบ YYYY-MM-DDTHH:MM เที่ยงตรงคือ 12:00 เที่ยงคืนคือ 00:00 หากระบุแค่วันที่โดยไม่ระบุเวลาให้เว้น dueDate เป็นค่าว่าง '' แล้วจึงแจ้งผลให้ผู้ใช้ทราบ"
+    });
+
+    let activeUserId = localStorage.getItem("reminder_user_id") || "";
+    let activeNtfyTopic = localStorage.getItem("reminder_ntfy_topic") || "my-reminder-pornpipat-9842";
+    let unsubscribeSnapshot = null;
+
+    let currentReminders = [];
+    const notifiedIds = new Set();
+
+    function classifyReminder(item, nowMs = Date.now()) {
+      if (item.done) {
+        return { key: "done", label: "เสร็จแล้ว", badgeText: "เสร็จแล้ว", badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+      }
+
+      const rawDate = item.dueDate || item.datetime || item.time;
+      if (!rawDate) {
+        return { key: "week", label: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์", badgeText: "วางแผนล่วงหน้า", badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200" };
+      }
+
+      const targetMs = new Date(rawDate).getTime();
+      if (Number.isNaN(targetMs)) {
+        return { key: "week", label: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์", badgeText: "วางแผนล่วงหน้า", badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200" };
+      }
+
+      const diffMs = targetMs - nowMs;
+      const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+
+      if (diffMs < 0) {
+        return { key: "overdue", label: "เลยเวลา deadline มาแล้ว", badgeText: "เลยกำหนด", badgeClass: "bg-rose-50 text-rose-700 border-rose-200" };
+      }
+
+      if (diffMs <= threeDaysMs) {
+        return { key: "soon", label: "เหลือเวลาเตือนอีก 1-3 วัน", badgeText: "ใกล้ถึงเวลา (1-3 วัน)", badgeClass: "bg-amber-50 text-amber-800 border-amber-200" };
+      }
+
+      return { key: "week", label: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์", badgeText: "ล่วงหน้า (~1 สัปดาห์)", badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200" };
+    }
+
+    let swRegistration = null;
+    if ("serviceWorker" in navigator) {
+      const swCode = `
+        self.addEventListener('install', () => self.skipWaiting());
+        self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+        self.addEventListener('notificationclick', (e) => {
+          e.notification.close();
+          e.waitUntil(clients.openWindow('/deadline-zero/'));
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: "application/javascript" });
+      navigator.serviceWorker.register(URL.createObjectURL(swBlob))
+        .then((reg) => { swRegistration = reg; })
+        .catch((err) => console.log("SW Register:", err));
+    }
+
+    async function sendNtfyNotification(titleText, bodyText) {
+      if (!activeNtfyTopic) return;
+      try {
+        await fetch(`https://ntfy.sh/${encodeURIComponent(activeNtfyTopic)}`, {
+          method: "POST",
+          body: `${titleText}: ${bodyText}`,
+          headers: {
+            "Title": `Deadline Zero (${activeUserId || "guest"})`,
+            "Priority": "high",
+            "Tags": "alarm_clock"
+          }
+        });
+      } catch (err) {
+        console.log("ntfy send error:", err);
+      }
+    }
+
+    async function triggerSystemNotification(title, body, tag = "reminder", sendToNtfy = true) {
+      if (sendToNtfy) {
+        await sendNtfyNotification(title, body);
+      }
+
+      const options = {
+        body: body,
+        tag: tag,
+        vibrate: [200, 100, 200],
+        requireInteraction: true
+      };
+
+      let shownViaSW = false;
+      try {
+        if (swRegistration && swRegistration.showNotification) {
+          await swRegistration.showNotification(title, options);
+          shownViaSW = true;
+        } else if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.ready;
+          await reg.showNotification(title, options);
+          shownViaSW = true;
+        }
+      } catch (e) {
+        shownViaSW = false;
+      }
+
+      if (!shownViaSW) {
+        try {
+          new Notification(title, options);
+        } catch (err) {
+          console.log("Notification fallback error:", err);
+        }
+      }
+    }
+
+    function formatLocalDateTime(dateObj) {
+      const year = dateObj.getFullYear();
+      const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const day = String(dateObj.getDate()).padStart(2, "0");
+      const hours = String(dateObj.getHours()).padStart(2, "0");
+      const minutes = String(dateObj.getMinutes()).padStart(2, "0");
+      return `${year}-${month}-${day}T${hours}:${minutes}`;
+    }
+
+    window.setQuickTime = (addMinutes) => {
+      const d = new Date(Date.now() + addMinutes * 60000);
+      document.getElementById("taskDate").value = formatLocalDateTime(d);
+    };
+
+    window.setTomorrowMorning = () => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      d.setHours(8, 0, 0, 0);
+      document.getElementById("taskDate").value = formatLocalDateTime(d);
+    };
+
+    function updateNotifButtonUI() {
+      const btn = document.getElementById("enableNotifBtn");
+      if (!btn || !("Notification" in window)) return;
+
+      if (Notification.permission === "granted") {
+        btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> <span>แจ้งเตือนเปิดอยู่</span>';
+        btn.className = "bg-emerald-300 text-emerald-950 font-semibold text-xs px-3 py-2 rounded-2xl shadow-sm flex items-center gap-1.5 shrink-0";
+      } else if (Notification.permission === "denied") {
+        btn.innerHTML = '<i class="fa-solid fa-bell-slash"></i> <span>ถูกบล็อก</span>';
+        btn.className = "bg-rose-200 text-rose-900 font-semibold text-xs px-3 py-2 rounded-2xl shadow-sm flex items-center gap-1.5 shrink-0";
+      }
+    }
+
+    window.requestNotifPermission = async function () {
+      await sendNtfyNotification("Test Alert", `Connected as ${activeUserId || "guest"}`);
+
+      if (!("Notification" in window)) {
+        alert("ส่งข้อความทดสอบไปที่แอป ntfy แล้วครับ");
+        return;
+      }
+
+      if (Notification.permission === "denied") {
+        alert("การแจ้งเตือนในเบราว์เซอร์ถูกปิดไว้ แต่ระบบส่งข้อความเข้าแอป ntfy ให้แล้วครับ");
+        return;
+      }
+
+      const permission = await Notification.requestPermission();
+      updateNotifButtonUI();
+
+      if (permission === "granted") {
+        await triggerSystemNotification(
+          "Deadline Zero Ready",
+          `Active user: ${activeUserId || "guest"}`,
+          "setup-test",
+          false
+        );
+      }
+    };
+
+    updateNotifButtonUI();
+
+    function renderReminderCard(data, badgeInfo) {
+      const item = document.createElement("div");
+      item.className = `flex items-center justify-between p-3.5 rounded-2xl border transition ${
+        data.done ? "bg-slate-50 border-slate-100 opacity-65" : "bg-white border-slate-200/90 shadow-xs"
+      }`;
+
+      const formattedDate = data.dueDate
+        ? new Date(data.dueDate).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })
+        : "ไม่ระบุเวลา";
+
+      item.innerHTML = `
+        <div class="flex items-center gap-3 flex-1 min-w-0">
+          <button type="button" onclick="toggleDone('${data.id}', ${!data.done})" class="text-lg ${data.done ? 'text-emerald-500' : 'text-slate-300 hover:text-indigo-500'} transition shrink-0">
+            <i class="fa-solid ${data.done ? 'fa-circle-check' : 'fa-regular fa-circle'}"></i>
+          </button>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <p class="text-sm font-medium text-slate-800 truncate ${data.done ? 'line-through text-slate-400' : ''}">${escapeHtml(data.title)}</p>
+              <span class="text-[10px] font-medium px-2 py-0.5 rounded-full border ${badgeInfo.badgeClass}">${badgeInfo.badgeText}</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${formattedDate}</p>
+          </div>
+        </div>
+        <button type="button" onclick="removeTask('${data.id}')" class="text-slate-300 hover:text-rose-500 p-1.5 ml-2 transition shrink-0">
+          <i class="fa-solid fa-trash-can text-sm"></i>
+        </button>
+      `;
+      return item;
+    }
+
+    function renderCategorizedReminders() {
+      const listEl = document.getElementById("reminderList");
+      listEl.innerHTML = "";
+
+      if (currentReminders.length === 0) {
+        listEl.innerHTML = `<p class="text-center text-xs text-slate-400 py-8">ยังไม่มีรายการแจ้งเตือนในห้องของ <b>${escapeHtml(activeUserId)}</b> ลองเพิ่มรายการแรกด้านบนเลย!</p>`;
+        return;
+      }
+
+      const nowMs = Date.now();
+      const groups = {
+        week: [],
+        soon: [],
+        overdue: [],
+        done: []
+      };
+
+      currentReminders.forEach((item) => {
+        const info = classifyReminder(item, nowMs);
+        groups[info.key].push({ item, info });
+      });
+
+      const sectionsConfig = [
+        {
+          key: "week",
+          title: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์",
+          icon: "fa-calendar-week",
+          headerClass: "text-indigo-700 bg-indigo-50 border-indigo-200/80"
+        },
+        {
+          key: "soon",
+          title: "เหลือเวลาเตือนอีก 1-3 วัน",
+          icon: "fa-hourglass-half",
+          headerClass: "text-amber-800 bg-amber-50 border-amber-200/80"
+        },
+        {
+          key: "overdue",
+          title: "เลยเวลา deadline มาแล้ว",
+          icon: "fa-circle-exclamation",
+          headerClass: "text-rose-700 bg-rose-50 border-rose-200/80"
+        },
+        {
+          key: "done",
+          title: "เสร็จแล้ว",
+          icon: "fa-circle-check",
+          headerClass: "text-emerald-700 bg-emerald-50 border-emerald-200/80"
+        }
+      ];
+
+      sectionsConfig.forEach((sec) => {
+        const entries = groups[sec.key];
+        if (!entries || entries.length === 0) return;
+
+        const sectionWrap = document.createElement("div");
+        sectionWrap.className = "space-y-2";
+
+        const secHeader = document.createElement("div");
+        secHeader.className = `flex items-center justify-between px-3 py-1.5 rounded-xl border text-xs font-semibold ${sec.headerClass}`;
+        secHeader.innerHTML = `
+          <span class="flex items-center gap-1.5">
+            <i class="fa-solid ${sec.icon}"></i>
+            <span>${sec.title}</span>
+          </span>
+          <span class="text-[11px] bg-white/80 px-2 py-0.5 rounded-full">${entries.length}</span>
+        `;
+        sectionWrap.appendChild(secHeader);
+
+        const cardsWrap = document.createElement("div");
+        cardsWrap.className = "space-y-2";
+        entries.forEach(({ item, info }) => {
+          cardsWrap.appendChild(renderReminderCard(item, info));
+        });
+        sectionWrap.appendChild(cardsWrap);
+
+        listEl.appendChild(sectionWrap);
+      });
+    }
+
+    function checkDueReminders() {
+      if (currentReminders.length > 0) {
+        renderCategorizedReminders();
+      }
+      if (!Array.isArray(currentReminders) || currentReminders.length === 0) return;
+
+      const currentTimeStr = formatLocalDateTime(new Date());
+
+      currentReminders.forEach((item) => {
+        const targetTime = item.dueDate || item.datetime || item.time;
+        if (targetTime && !item.done && !notifiedIds.has(item.id)) {
+          const normalizedTarget = targetTime.length >= 16 ? targetTime.slice(0, 16) : targetTime;
+          if (normalizedTarget <= currentTimeStr) {
+            notifiedIds.add(item.id);
+            const reminderTitle = item.title || "Reminder due";
+            sendNtfyNotification("Reminder Due", reminderTitle);
+
+            if ("Notification" in window && Notification.permission === "granted") {
+              triggerSystemNotification(
+                `Deadline Zero (${activeUserId || "guest"})`,
+                reminderTitle,
+                item.id,
+                false
+              );
+            }
+          }
+        }
+      });
+    }
+
+    setInterval(checkDueReminders, 10000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        checkDueReminders();
+      }
+    });
+
+    window.openUserModal = () => {
+      document.getElementById("inputUserId").value = activeUserId;
+      document.getElementById("inputNtfyTopic").value = activeNtfyTopic;
+      document.getElementById("closeModalBtn").style.display = activeUserId ? "block" : "none";
+      document.getElementById("userModal").classList.remove("hidden");
+    };
+
+    window.closeUserModal = () => {
+      if (!activeUserId) return;
+      document.getElementById("userModal").classList.add("hidden");
+    };
+
+    document.getElementById("userSetupForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const newId = document.getElementById("inputUserId").value.trim().toLowerCase();
+      const newTopic = document.getElementById("inputNtfyTopic").value.trim();
+
+      if (!newId) return;
+
+      activeUserId = newId;
+      activeNtfyTopic = newTopic;
+
+      localStorage.setItem("reminder_user_id", activeUserId);
+      localStorage.setItem("reminder_ntfy_topic", activeNtfyTopic);
+
+      notifiedIds.clear();
+      document.getElementById("userModal").classList.add("hidden");
+      startListeningForUser(activeUserId);
+    });
+
+    const remindersCol = collection(db, "reminders");
+
+    function startListeningForUser(userId) {
+      document.getElementById("currentUserDisplay").textContent = userId;
+      document.getElementById("taskCount").textContent = "กำลังโหลด...";
+
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+      }
+
+      const q = query(remindersCol, where("userId", "==", userId));
+
+      unsubscribeSnapshot = onSnapshot(q, (snapshot) => {
+        currentReminders = [];
+        snapshot.forEach((docSnap) => {
+          currentReminders.push({ id: docSnap.id, ...docSnap.data() });
+        });
+
+        currentReminders.sort((a, b) => {
+          const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return timeB - timeA;
+        });
+
+        renderCategorizedReminders();
+
+        const pendingCount = currentReminders.filter(r => !r.done).length;
+        document.getElementById("taskCount").textContent = `${pendingCount} ค้างอยู่ / ${currentReminders.length} ทั้งหมด`;
+      }, (error) => {
+        console.error("Firestore Error:", error);
+        document.getElementById("taskCount").textContent = "เชื่อมต่อฐานข้อมูลไม่สำเร็จ";
+      });
+    }
+
+    if (activeUserId) {
+      startListeningForUser(activeUserId);
+    } else {
+      document.getElementById("currentUserDisplay").textContent = "ยังไม่ได้ตั้งรหัสผู้ใช้";
+      openUserModal();
+    }
+
+    async function createReminderInFirestore(title, dueDateStr = "") {
+      if (!activeUserId) {
+        openUserModal();
+        throw new Error("ยังไม่ได้ตั้งรหัสผู้ใช้");
+      }
+
+      const cleanTitle = String(title || "").trim();
+      if (!cleanTitle) {
+        throw new Error("กรุณาระบุชื่อรายการ");
+      }
+
+      let cleanDueDate = String(dueDateStr || "").trim();
+      if (cleanDueDate) {
+        cleanDueDate = cleanDueDate.replace(/\//g, "-").replace(" ", "T");
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(cleanDueDate)) {
+          cleanDueDate = cleanDueDate.slice(0, 16);
+        }
+      }
+
+      const docRef = await addDoc(remindersCol, {
+        userId: activeUserId,
+        title: cleanTitle,
+        dueDate: cleanDueDate,
+        done: false,
+        createdAt: serverTimestamp()
+      });
+
+      return { id: docRef.id, title: cleanTitle, dueDate: cleanDueDate };
+    }
+
+    document.getElementById("reminderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeUserId) {
+        openUserModal();
+        return;
+      }
+
+      const titleInput = document.getElementById("taskTitle");
+      const dateInput = document.getElementById("taskDate");
+
+      const title = titleInput.value.trim();
+      if (!title) return;
+
+      titleInput.value = "";
+      try {
+        await createReminderInFirestore(title, dateInput.value || "");
+        dateInput.value = "";
+      } catch (err) {
+        alert("บันทึกไม่สำเร็จ: " + err.message);
+      }
+    });
+
+    window.toggleDone = async (id, newState) => {
+      await updateDoc(doc(db, "reminders", id), { done: newState });
+    };
+
+    window.removeTask = async (id) => {
+      await deleteDoc(doc(db, "reminders", id));
+    };
+
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const chatBox = document.getElementById("chatBox");
+    const sendBtn = document.getElementById("sendBtn");
+
+    async function askAI(userText) {
+      appendMessage("user", userText);
+      chatInput.value = "";
+      sendBtn.disabled = true;
+
+      const loadingId = appendMessage("ai", "กำลังดำเนินการ...");
+
+      const nowLocal = formatLocalDateTime(new Date());
+      const nowMs = Date.now();
+      const taskContext = currentReminders.length > 0
+        ? currentReminders.map((t, i) => {
+            const cat = classifyReminder(t, nowMs);
+            return `${i + 1}. ${t.title} [${cat.label}] (${t.done ? "เสร็จแล้ว" : "ยังไม่เสร็จ"}, เวลา: ${t.dueDate || "ไม่ระบุ"})`;
+          }).join("\n")
+        : "ยังไม่มีรายการในระบบ";
+
+      const fullPrompt = `เวลาปัจจุบันในเครื่อง (ค.ศ.): ${nowLocal}\nผู้ใช้ปัจจุบัน: ${activeUserId}\nรายการ Reminder ของผู้ใช้คนนี้:\n${taskContext}\n\nคำถาม/คำขอของผู้ใช้: ${userText}`;
+
+      try {
+        const result = await model.generateContent(fullPrompt);
+        const calls = result.response.functionCalls();
+
+        if (calls && calls.length > 0) {
+          const toolResponses = [];
+          const addedSummary = [];
+
+          for (const call of calls) {
+            if (call.name === "add_reminder") {
+              const args = call.args || {};
+              try {
+                const saved = await createReminderInFirestore(args.title, args.dueDate || "");
+                addedSummary.push(`"${saved.title}" (${saved.dueDate || "ไม่ระบุเวลา"})`);
+                toolResponses.push({
+                  functionResponse: {
+                    name: "add_reminder",
+                    response: {
+                      success: true,
+                      id: saved.id,
+                      title: saved.title,
+                      dueDate: saved.dueDate || "ไม่ระบุเวลา"
+                    }
+                  }
+                });
+              } catch (saveErr) {
+                toolResponses.push({
+                  functionResponse: {
+                    name: "add_reminder",
+                    response: {
+                      success: false,
+                      error: saveErr.message
+                    }
+                  }
+                });
+              }
+            }
+          }
+
+          try {
+            const followUp = await model.generateContent({
+              contents: [
+                { role: "user", parts: [{ text: fullPrompt }] },
+                { role: "model", parts: calls.map((c) => ({ functionCall: c })) },
+                { role: "user", parts: toolResponses }
+              ]
+            });
+            document.getElementById(loadingId).innerText = followUp.response.text();
+          } catch (followUpErr) {
+            document.getElementById(loadingId).innerText = `✅ เพิ่มรายการ ${addedSummary.join(", ")} ลงในตารางเรียบร้อยแล้วครับ!`;
+          }
+        } else {
+          document.getElementById(loadingId).innerText = result.response.text();
+        }
+      } catch (err) {
+        console.error("AI Error:", err);
+        document.getElementById(loadingId).innerText = "ขออภัย เรียกใช้งาน AI ไม่สำเร็จ: " + err.message;
+      } finally {
+        sendBtn.disabled = false;
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (text) askAI(text);
+    });
+
+    window.quickAsk = (promptText) => {
+      askAI(promptText);
+    };
+
+    function appendMessage(sender, text) {
+      const id = "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
+      const wrapper = document.createElement("div");
+      if (sender === "user") {
+        wrapper.className = "flex justify-end";
+        wrapper.innerHTML = `<div class="bg-indigo-600 text-white p-3 rounded-2xl rounded-tr-none text-sm max-w-[82%] shadow-xs">${escapeHtml(text)}</div>`;
+      } else {
+        wrapper.className = "flex items-start gap-2.5";
+        wrapper.innerHTML = `
+          <div class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0 text-xs shadow-xs">
+            <i class="fa-solid fa-robot"></i>
+          </div>
+          <div id="${id}" class="bg-white p-3 rounded-2xl rounded-tl-none shadow-xs border border-slate-100 text-sm text-slate-700 max-w-[82%] whitespace-pre-line">${escapeHtml(text)}</div>
+        `;
+      }
+      chatBox.appendChild(wrapper);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return id;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+  </script>
+
+  <!-- สคริปต์สลับหน้าจอ SPA -->
+  <script>
+    function switchTab(tab) {
+      const secRem = document.getElementById("section-reminders");
+      const secAi = document.getElementById("section-ai");
+      const tabRem = document.getElementById("tab-reminders");
+      const tabAi = document.getElementById("tab-ai");
+
+      if (tab === "reminders") {
+        secRem.classList.remove("hidden");
+        secAi.classList.add("hidden");
+        tabRem.classList.replace("text-slate-400", "text-indigo-600");
+        tabAi.classList.replace("text-indigo-600", "text-slate-400");
+      } else {
+        secRem.classList.add("hidden");
+        secAi.classList.remove("hidden");
+        tabAi.classList.replace("text-slate-400", "text-indigo-600");
+        tabRem.classList.replace("text-indigo-600", "text-slate-400");
+      }
+    }
+  </script>
+</body>
+</html>
