@@ -316,15 +316,17 @@
       systemInstruction: "คุณคือผู้ช่วยส่วนตัวในแอป Deadline Zero ตอบคำถามเป็นภาษาไทยที่สุภาพ กระชับ เข้าใจง่าย เมื่อผู้ใช้ขอให้เพิ่มงานหรือเตือนความจำ ให้เรียกใช้ฟังก์ชัน add_reminder เสมอ และแปลงปี พ.ศ. (เช่น 69 หรือ 2569) เป็นปี ค.ศ. (2026) ให้ถูกต้องตามรูปแบบ YYYY-MM-DDTHH:MM เที่ยงตรงคือ 12:00 เที่ยงคืนคือ 00:00 หากระบุแค่วันที่โดยไม่ระบุเวลาให้เว้น dueDate เป็นค่าว่าง '' แล้วจึงแจ้งผลให้ผู้ใช้ทราบ"
     });
 
-    // แยก key localStorage เฉพาะของ deadline-zero ไม่ให้ปนกับเว็บเดิม
     let activeUserId = localStorage.getItem("dz_user_id") || "";
     let activeNtfyTopic = localStorage.getItem("dz_ntfy_topic") || "reminder-001";
     let unsubscribeSnapshot = null;
 
     let currentReminders = [];
-    const notifiedIds = new Set();
+    const notifiedIds = new Set(JSON.parse(localStorage.getItem("dz_notified_ids") || "[]"));
 
-    // จัดการโหมดมืด / สว่าง (เริ่มต้นเป็นโหมดมืดธีมม่วง-ดำ)
+    function saveNotifiedIds() {
+      localStorage.setItem("dz_notified_ids", JSON.stringify([...notifiedIds]));
+    }
+
     function applyThemeMode(mode) {
       const htmlEl = document.documentElement;
       const iconEl = document.getElementById("themeIcon");
@@ -651,6 +653,7 @@
       if (!Array.isArray(currentReminders) || currentReminders.length === 0) return;
 
       const currentTimeStr = formatLocalDateTime(new Date());
+      let updatedNotified = false;
 
       currentReminders.forEach((item) => {
         const targetTime = item.dueDate || item.datetime || item.time;
@@ -658,6 +661,7 @@
           const normalizedTarget = targetTime.length >= 16 ? targetTime.slice(0, 16) : targetTime;
           if (normalizedTarget <= currentTimeStr) {
             notifiedIds.add(item.id);
+            updatedNotified = true;
             const reminderTitle = item.title || "Reminder due";
             sendNtfyNotification("Reminder Due", reminderTitle);
 
@@ -672,6 +676,10 @@
           }
         }
       });
+
+      if (updatedNotified) {
+        saveNotifiedIds();
+      }
     }
 
     setInterval(checkDueReminders, 10000);
@@ -680,6 +688,7 @@
         checkDueReminders();
       }
     });
+    window.addEventListener("focus", checkDueReminders);
 
     window.openUserModal = () => {
       document.getElementById("inputUserId").value = activeUserId;
@@ -707,11 +716,11 @@
       localStorage.setItem("dz_ntfy_topic", activeNtfyTopic);
 
       notifiedIds.clear();
+      saveNotifiedIds();
       document.getElementById("userModal").classList.add("hidden");
       startListeningForUser(activeUserId);
     });
 
-    // แยก collection ใหม่เฉพาะ deadline-zero ไม่ให้ปนกับ reminders ของเว็บเดิม
     const remindersCol = collection(db, "deadline_zero_reminders");
 
     function startListeningForUser(userId) {
@@ -737,6 +746,7 @@
         });
 
         renderCategorizedReminders();
+        checkDueReminders();
 
         const pendingCount = currentReminders.filter(r => !r.done).length;
         document.getElementById("taskCount").textContent = `${pendingCount} ค้างอยู่ / ${currentReminders.length} ทั้งหมด`;
@@ -810,6 +820,8 @@
     };
 
     window.removeTask = async (id) => {
+      notifiedIds.delete(id);
+      saveNotifiedIds();
       await deleteDoc(doc(db, "deadline_zero_reminders", id));
     };
 
