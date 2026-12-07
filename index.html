@@ -19,6 +19,13 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.75);
+      cursor: pointer;
+    }
+    html:not(.dark) input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      filter: none;
+    }
   </style>
 </head>
 <body class="flex justify-center min-h-screen bg-gradient-to-b from-purple-100 via-violet-50 to-slate-100 dark:from-[#090510] dark:via-[#110822] dark:to-[#07040d] text-slate-800 dark:text-purple-100 transition-colors duration-200">
@@ -153,7 +160,7 @@
 
     <!-- ==================== SECTION 1: REMINDERS ==================== -->
     <main id="section-reminders" class="p-4 flex-1 space-y-4">
-      <!-- ฟอร์มเพิ่มรายการใหม่ -->
+      <!-- ฟอร์มเพิ่มรายการใหม่ (ช่องเลือกวัน-เวลาแบบปฏิทิน) -->
       <form id="reminderForm" class="bg-purple-50/70 dark:bg-[#1a0e30]/90 p-4 rounded-2xl border border-purple-200/80 dark:border-purple-800/50 shadow-xs space-y-3">
         <input
           type="text"
@@ -191,6 +198,22 @@
           </button>
         </div>
       </form>
+
+      <!-- แถบสรุปสถานะ & ตัวกรองด่วน -->
+      <div id="quickFilterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" onclick="setFilterMode('all')" id="filter-all" class="shrink-0 text-[11px] font-semibold px-3 py-1 rounded-full bg-purple-700 text-white transition">
+          ทั้งหมด <span id="cnt-all">0</span>
+        </button>
+        <button type="button" onclick="setFilterMode('urgent')" id="filter-urgent" class="shrink-0 text-[11px] font-medium px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50 hover:bg-rose-100 transition">
+          🔴 ใกล้มาก (≤6 ชม.) <span id="cnt-urgent">0</span>
+        </button>
+        <button type="button" onclick="setFilterMode('soon')" id="filter-soon" class="shrink-0 text-[11px] font-medium px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/50 hover:bg-amber-100 transition">
+          1-3 วัน <span id="cnt-soon">0</span>
+        </button>
+        <button type="button" onclick="setFilterMode('overdue')" id="filter-overdue" class="shrink-0 text-[11px] font-medium px-3 py-1 rounded-full bg-slate-100 dark:bg-purple-950/60 text-slate-600 dark:text-purple-300 border border-slate-200 dark:border-purple-800/50 hover:bg-slate-200 transition">
+          เลยกำหนด <span id="cnt-overdue">0</span>
+        </button>
+      </div>
 
       <!-- รายการแจ้งเตือนแยกตามหมวดหมู่ -->
       <div class="space-y-4">
@@ -319,6 +342,7 @@
     let activeUserId = localStorage.getItem("dz_user_id") || "";
     let activeNtfyTopic = localStorage.getItem("dz_ntfy_topic") || "reminder-001";
     let unsubscribeSnapshot = null;
+    let activeFilterMode = "all";
 
     let currentReminders = [];
     const notifiedIds = new Set(JSON.parse(localStorage.getItem("dz_notified_ids") || "[]"));
@@ -347,13 +371,30 @@
 
     applyThemeMode(localStorage.getItem("dz_theme") || "dark");
 
+    // แปลงระยะเวลาคงเหลือเป็นข้อความภาษาไทยที่เข้าใจง่าย เช่น "เหลืออีก 2 ชม. 15 นาที" หรือ "เหลืออีก 42 นาที"
+    function formatRemainingThai(diffMs) {
+      const totalMinutes = Math.max(1, Math.floor(diffMs / 60000));
+      const days = Math.floor(totalMinutes / (60 * 24));
+      const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+      const mins = totalMinutes % 60;
+
+      if (days > 0) {
+        return hours > 0 ? `เหลืออีก ${days} วัน ${hours} ชม.` : `เหลืออีก ${days} วัน`;
+      }
+      if (hours > 0) {
+        return mins > 0 ? `เหลืออีก ${hours} ชม. ${mins} นาที` : `เหลืออีก ${hours} ชม.`;
+      }
+      return `เหลืออีก ${mins} นาที`;
+    }
+
     function classifyReminder(item, nowMs = Date.now()) {
       if (item.done) {
         return {
           key: "done",
           label: "เสร็จแล้ว",
           badgeText: "เสร็จแล้ว",
-          badgeClass: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+          badgeClass: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60",
+          cardUrgentClass: ""
         };
       }
 
@@ -363,7 +404,8 @@
           key: "week",
           label: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์",
           badgeText: "วางแผนล่วงหน้า",
-          badgeClass: "bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 border-purple-200 dark:border-purple-800/60"
+          badgeClass: "bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 border-purple-200 dark:border-purple-800/60",
+          cardUrgentClass: ""
         };
       }
 
@@ -373,38 +415,70 @@
           key: "week",
           label: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์",
           badgeText: "วางแผนล่วงหน้า",
-          badgeClass: "bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 border-purple-200 dark:border-purple-800/60"
+          badgeClass: "bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 border-purple-200 dark:border-purple-800/60",
+          cardUrgentClass: ""
         };
       }
 
       const diffMs = targetMs - nowMs;
+      const sixHoursMs = 6 * 60 * 60 * 1000;
       const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
 
-      if (diffMs < 0) {
+      if (diffMs <= 0) {
         return {
           key: "overdue",
           label: "เลยเวลา deadline มาแล้ว",
           badgeText: "เลยกำหนด",
-          badgeClass: "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
+          badgeClass: "bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700/70 font-semibold",
+          cardUrgentClass: "border-rose-300/90 dark:border-rose-700/70"
+        };
+      }
+
+      // ใกล้ถึงเวลาภายใน 6 ชั่วโมง -> สีแดงสดและระบุเวลาที่เหลือจริง
+      if (diffMs <= sixHoursMs) {
+        const remText = formatRemainingThai(diffMs);
+        return {
+          key: "urgent",
+          label: `ใกล้ถึงเวลาเตือน (${remText})`,
+          badgeText: `🔴 ${remText}`,
+          badgeClass: "bg-rose-600 text-white border-rose-500 shadow-2xs font-semibold",
+          cardUrgentClass: "border-rose-500 dark:border-rose-500/80 bg-rose-50/40 dark:bg-rose-950/25"
         };
       }
 
       if (diffMs <= threeDaysMs) {
         return {
           key: "soon",
-          label: "เหลือเวลาเตือนอีก 1-3 วัน",
-          badgeText: "ใกล้ถึงเวลา (1-3 วัน)",
-          badgeClass: "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/60"
+          label: `เหลือเวลาเตือนอีก (${formatRemainingThai(diffMs).replace("เหลืออีก ", "")})`,
+          badgeText: formatRemainingThai(diffMs),
+          badgeClass: "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/60",
+          cardUrgentClass: ""
         };
       }
 
       return {
         key: "week",
-        label: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์",
-        badgeText: "ล่วงหน้า (~1 สัปดาห์)",
-        badgeClass: "bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 border-purple-200 dark:border-purple-800/60"
+        label: `เหลือเวลาเตือนอีก (${formatRemainingThai(diffMs).replace("เหลืออีก ", "")})`,
+        badgeText: formatRemainingThai(diffMs),
+        badgeClass: "bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 border-purple-200 dark:border-purple-800/60",
+        cardUrgentClass: ""
       };
     }
+
+    window.setFilterMode = function (mode) {
+      activeFilterMode = mode;
+      const modes = ["all", "urgent", "soon", "overdue"];
+      modes.forEach((m) => {
+        const btn = document.getElementById(`filter-${m}`);
+        if (!btn) return;
+        if (m === mode) {
+          btn.classList.add("ring-2", "ring-purple-400", "font-semibold");
+        } else {
+          btn.classList.remove("ring-2", "ring-purple-400", "font-semibold");
+        }
+      });
+      renderCategorizedReminders();
+    };
 
     let swRegistration = null;
     if ("serviceWorker" in navigator) {
@@ -541,7 +615,7 @@
       item.className = `flex items-center justify-between p-3.5 rounded-2xl border transition ${
         data.done
           ? "bg-slate-50/80 dark:bg-[#140a26]/60 border-slate-100 dark:border-purple-900/40 opacity-65"
-          : "bg-white dark:bg-[#190d30] border-purple-200/80 dark:border-purple-800/50 shadow-xs"
+          : `bg-white dark:bg-[#190d30] ${badgeInfo.cardUrgentClass || "border-purple-200/80 dark:border-purple-800/50"} shadow-xs`
       }`;
 
       const formattedDate = data.dueDate
@@ -556,14 +630,19 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 flex-wrap">
               <p class="text-sm font-medium text-slate-800 dark:text-purple-100 truncate ${data.done ? 'line-through text-slate-400 dark:text-purple-400/50' : ''}">${escapeHtml(data.title)}</p>
-              <span class="text-[10px] font-medium px-2 py-0.5 rounded-full border ${badgeInfo.badgeClass}">${badgeInfo.badgeText}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeInfo.badgeClass}">${badgeInfo.badgeText}</span>
             </div>
             <p class="text-[11px] text-slate-400 dark:text-purple-300/70 mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${formattedDate}</p>
           </div>
         </div>
-        <button type="button" onclick="removeTask('${data.id}')" class="text-slate-300 dark:text-purple-500/50 hover:text-rose-500 p-1.5 ml-2 transition shrink-0">
-          <i class="fa-solid fa-trash-can text-sm"></i>
-        </button>
+        <div class="flex items-center gap-0.5 ml-1.5 shrink-0">
+          <button type="button" title="ทำซ้ำรายการนี้" onclick="duplicateTask('${escapeAttr(data.title)}', '${escapeAttr(data.dueDate || "")}')" class="text-slate-300 dark:text-purple-400/60 hover:text-purple-600 dark:hover:text-fuchsia-300 p-1.5 transition">
+            <i class="fa-regular fa-copy text-xs"></i>
+          </button>
+          <button type="button" title="ลบรายการ" onclick="removeTask('${data.id}')" class="text-slate-300 dark:text-purple-500/50 hover:text-rose-500 p-1.5 transition">
+            <i class="fa-solid fa-trash-can text-sm"></i>
+          </button>
+        </div>
       `;
       return item;
     }
@@ -572,36 +651,73 @@
       const listEl = document.getElementById("reminderList");
       listEl.innerHTML = "";
 
-      if (currentReminders.length === 0) {
-        listEl.innerHTML = `<p class="text-center text-xs text-slate-400 dark:text-purple-300/70 py-8">ยังไม่มีรายการแจ้งเตือนในห้อง Deadline Zero ของ <b>${escapeHtml(activeUserId)}</b> ลองเพิ่มรายการแรกด้านบนเลย!</p>`;
+      const nowMs = Date.now();
+      let urgentCount = 0;
+      let soonCount = 0;
+      let overdueCount = 0;
+
+      currentReminders.forEach((r) => {
+        if (r.done) return;
+        const c = classifyReminder(r, nowMs);
+        if (c.key === "urgent") urgentCount++;
+        else if (c.key === "soon") soonCount++;
+        else if (c.key === "overdue") overdueCount++;
+      });
+
+      const cntAll = document.getElementById("cnt-all");
+      const cntUrgent = document.getElementById("cnt-urgent");
+      const cntSoon = document.getElementById("cnt-soon");
+      const cntOverdue = document.getElementById("cnt-overdue");
+      if (cntAll) cntAll.textContent = currentReminders.length;
+      if (cntUrgent) cntUrgent.textContent = urgentCount;
+      if (cntSoon) cntSoon.textContent = soonCount;
+      if (cntOverdue) cntOverdue.textContent = overdueCount;
+
+      const filtered = currentReminders.filter((item) => {
+        if (activeFilterMode === "all") return true;
+        const info = classifyReminder(item, nowMs);
+        return info.key === activeFilterMode;
+      });
+
+      if (filtered.length === 0) {
+        const emptyMsg = currentReminders.length === 0
+          ? `ยังไม่มีรายการแจ้งเตือนในห้อง Deadline Zero ของ <b>${escapeHtml(activeUserId)}</b> ลองเพิ่มรายการแรกด้านบนเลย!`
+          : `ไม่พบรายการในตัวกรองที่เลือกครับ`;
+        listEl.innerHTML = `<p class="text-center text-xs text-slate-400 dark:text-purple-300/70 py-8">${emptyMsg}</p>`;
         return;
       }
 
-      const nowMs = Date.now();
       const groups = {
-        week: [],
+        urgent: [],
         soon: [],
+        week: [],
         overdue: [],
         done: []
       };
 
-      currentReminders.forEach((item) => {
+      filtered.forEach((item) => {
         const info = classifyReminder(item, nowMs);
         groups[info.key].push({ item, info });
       });
 
       const sectionsConfig = [
         {
-          key: "week",
-          title: "เหลือเวลาก่อนเตือนอีก 1 สัปดาห์",
-          icon: "fa-calendar-week",
-          headerClass: "text-purple-800 dark:text-purple-200 bg-purple-50 dark:bg-purple-950/70 border-purple-200/80 dark:border-purple-800/60"
+          key: "urgent",
+          title: "ใกล้ถึงเวลามาก (ภายใน 6 ชม.)",
+          icon: "fa-fire-flame-curved",
+          headerClass: "text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/70 border-rose-300 dark:border-rose-700/70"
         },
         {
           key: "soon",
           title: "เหลือเวลาเตือนอีก 1-3 วัน",
           icon: "fa-hourglass-half",
           headerClass: "text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border-amber-200/80 dark:border-amber-800/60"
+        },
+        {
+          key: "week",
+          title: "วางแผนล่วงหน้า / เกิน 3 วัน",
+          icon: "fa-calendar-week",
+          headerClass: "text-purple-800 dark:text-purple-200 bg-purple-50 dark:bg-purple-950/70 border-purple-200/80 dark:border-purple-800/60"
         },
         {
           key: "overdue",
@@ -688,7 +804,6 @@
         checkDueReminders();
       }
     });
-    window.addEventListener("focus", checkDueReminders);
 
     window.openUserModal = () => {
       document.getElementById("inputUserId").value = activeUserId;
@@ -715,8 +830,6 @@
       localStorage.setItem("dz_user_id", activeUserId);
       localStorage.setItem("dz_ntfy_topic", activeNtfyTopic);
 
-      notifiedIds.clear();
-      saveNotifiedIds();
       document.getElementById("userModal").classList.add("hidden");
       startListeningForUser(activeUserId);
     });
@@ -746,7 +859,6 @@
         });
 
         renderCategorizedReminders();
-        checkDueReminders();
 
         const pendingCount = currentReminders.filter(r => !r.done).length;
         document.getElementById("taskCount").textContent = `${pendingCount} ค้างอยู่ / ${currentReminders.length} ทั้งหมด`;
@@ -793,6 +905,14 @@
       return { id: docRef.id, title: cleanTitle, dueDate: cleanDueDate };
     }
 
+    window.duplicateTask = async function (title, dueDate) {
+      try {
+        await createReminderInFirestore(title, dueDate);
+      } catch (err) {
+        alert("ทำซ้ำไม่สำเร็จ: " + err.message);
+      }
+    };
+
     document.getElementById("reminderForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!activeUserId) {
@@ -820,8 +940,6 @@
     };
 
     window.removeTask = async (id) => {
-      notifiedIds.delete(id);
-      saveNotifiedIds();
       await deleteDoc(doc(db, "deadline_zero_reminders", id));
     };
 
@@ -943,6 +1061,10 @@
 
     function escapeHtml(str) {
       return str.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
     }
   </script>
 
