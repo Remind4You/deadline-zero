@@ -58,7 +58,7 @@
           </h1>
           <div class="flex items-center gap-2 mt-1.5 flex-wrap">
             <span id="statusBadge" class="text-[11px] bg-fuchsia-400/20 border border-fuchsia-300/40 text-purple-100 px-2.5 py-0.5 rounded-full inline-flex items-center">
-              <i class="fa-solid fa-circle text-[7px] text-fuchsia-300 mr-1.5"></i>DB แยกเฉพาะ
+              <i class="fa-solid fa-circle text-[7px] text-fuchsia-300 mr-1.5"></i>PIN 6 หลัก + โฟลเดอร์
             </span>
             <span class="text-[11px] text-purple-200/90">Gemini 3.5 Flash-Lite</span>
           </div>
@@ -109,23 +109,34 @@
       </div>
     </header>
 
-    <!-- ==================== MODAL: ตั้งค่า / สลับรหัสผู้ใช้ ==================== -->
+    <!-- ==================== MODAL: LOGIN / สมัคร PIN 6 หลัก / เปลี่ยน PIN ==================== -->
     <div id="userModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="bg-white dark:bg-[#1a0e30] w-full max-w-sm rounded-3xl p-5 shadow-2xl border border-purple-200 dark:border-purple-800/60 space-y-4">
         <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold text-slate-800 dark:text-purple-100 flex items-center gap-2">
-            <i class="fa-solid fa-user-lock text-purple-600 dark:text-fuchsia-400"></i> ตั้งค่ารหัสผู้ใช้ส่วนตัว
+          <h3 id="modalTitleText" class="text-base font-semibold text-slate-800 dark:text-purple-100 flex items-center gap-2">
+            <i class="fa-solid fa-user-lock text-purple-600 dark:text-fuchsia-400"></i> เข้าสู่ระบบ / ตั้งค่า PIN
           </h3>
           <button type="button" id="closeModalBtn" onclick="closeUserModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-purple-200 p-1">
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
 
-        <p class="text-xs text-slate-500 dark:text-purple-300/80 leading-relaxed">
-          กรอก<b>ชื่อหรือรหัสประจำตัว</b>สำหรับห้อง <b>Deadline Zero</b> (แยกข้อมูลจากเว็บเดิมอัตโนมัติ)
-        </p>
+        <!-- สลับโหมดใน Modal: เข้าสู่ระบบ/ตั้งห้องใหม่ กับ เปลี่ยนรหัส PIN -->
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-[#100820] p-1 rounded-2xl border border-slate-200 dark:border-purple-800/50">
+          <button type="button" id="modeLoginTab" onclick="switchAuthModalMode('login')" class="text-xs font-semibold py-1.5 rounded-xl bg-purple-700 text-white transition">
+            เข้าสู่ระบบ / ตั้ง PIN
+          </button>
+          <button type="button" id="modeChangePinTab" onclick="switchAuthModalMode('changePin')" class="text-xs font-medium py-1.5 rounded-xl text-slate-600 dark:text-purple-300 transition">
+            เปลี่ยนรหัส PIN
+          </button>
+        </div>
 
+        <!-- ฟอร์ม 1: เข้าสู่ระบบ / สมัคร PIN 6 หลัก -->
         <form id="userSetupForm" class="space-y-3">
+          <p class="text-xs text-slate-500 dark:text-purple-300/80 leading-relaxed">
+            กรอก<b>ชื่อผู้ใช้</b>และ <b>PIN 6 หลัก</b> (ถ้าเป็นชื่อใหม่ระบบจะตั้ง PIN นี้ให้ทันที ถ้าเป็นชื่อเดิมต้องกรอก PIN ให้ตรง)
+          </p>
+
           <div>
             <label class="block text-xs font-medium text-slate-700 dark:text-purple-200 mb-1">ชื่อ / รหัสผู้ใช้</label>
             <input
@@ -134,6 +145,20 @@
               placeholder="เช่น user01"
               required
               class="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-[#100820] text-slate-800 dark:text-white border border-slate-200 dark:border-purple-800/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-purple-200 mb-1">รหัส PIN 6 หลัก</label>
+            <input
+              type="password"
+              inputmode="numeric"
+              pattern="\d{6}"
+              maxlength="6"
+              id="inputPinCode"
+              placeholder="•••••• (ตัวเลข 6 หลัก)"
+              required
+              class="w-full px-3.5 py-2.5 text-sm tracking-[0.4em] text-center font-semibold bg-slate-50 dark:bg-[#100820] text-slate-800 dark:text-white border border-slate-200 dark:border-purple-800/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>
 
@@ -148,11 +173,92 @@
             <p class="text-[10px] text-slate-400 dark:text-purple-400/70 mt-1">* ใส่ชื่อ Topic เดียวกับที่กด Subscribe ในแอป ntfy บนมือถือ</p>
           </div>
 
+          <p id="authErrorMsg" class="hidden text-xs text-rose-500 font-medium"></p>
+
+          <button
+            type="submit"
+            id="authSubmitBtn"
+            class="w-full bg-purple-700 hover:bg-purple-600 active:scale-95 transition text-white text-sm font-medium py-2.5 rounded-xl shadow-sm"
+          >
+            ยืนยันและเข้าใช้งานห้องนี้
+          </button>
+        </form>
+
+        <!-- ฟอร์ม 2: เปลี่ยนรหัส PIN 6 หลัก -->
+        <form id="changePinForm" class="hidden space-y-3">
+          <p class="text-xs text-slate-500 dark:text-purple-300/80 leading-relaxed">
+            เปลี่ยนรหัส PIN 6 หลักสำหรับผู้ใช้ <b id="changePinUserLabel">-</b>
+          </p>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-purple-200 mb-1">PIN เดิม (6 หลัก)</label>
+            <input
+              type="password"
+              inputmode="numeric"
+              pattern="\d{6}"
+              maxlength="6"
+              id="oldPinInput"
+              placeholder="••••••"
+              required
+              class="w-full px-3.5 py-2.5 text-sm tracking-[0.4em] text-center font-semibold bg-slate-50 dark:bg-[#100820] text-slate-800 dark:text-white border border-slate-200 dark:border-purple-800/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-purple-200 mb-1">PIN ใหม่ (6 หลัก)</label>
+            <input
+              type="password"
+              inputmode="numeric"
+              pattern="\d{6}"
+              maxlength="6"
+              id="newPinInput"
+              placeholder="••••••"
+              required
+              class="w-full px-3.5 py-2.5 text-sm tracking-[0.4em] text-center font-semibold bg-slate-50 dark:bg-[#100820] text-slate-800 dark:text-white border border-slate-200 dark:border-purple-800/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+
+          <p id="changePinMsg" class="hidden text-xs font-medium"></p>
+
+          <button
+            type="submit"
+            id="changePinBtn"
+            class="w-full bg-fuchsia-700 hover:bg-fuchsia-600 active:scale-95 transition text-white text-sm font-medium py-2.5 rounded-xl shadow-sm"
+          >
+            บันทึกรหัส PIN ใหม่
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: สร้างโฟลเดอร์ใหม่ ==================== -->
+    <div id="folderModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="bg-white dark:bg-[#1a0e30] w-full max-w-sm rounded-3xl p-5 shadow-2xl border border-purple-200 dark:border-purple-800/60 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-semibold text-slate-800 dark:text-purple-100 flex items-center gap-2">
+            <i class="fa-solid fa-folder-plus text-purple-600 dark:text-fuchsia-400"></i> สร้างโฟลเดอร์ใหม่
+          </h3>
+          <button type="button" onclick="closeFolderModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-purple-200 p-1">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <form id="folderCreateForm" class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-purple-200 mb-1">ชื่อโฟลเดอร์ / ชื่อวิชา</label>
+            <input
+              type="text"
+              id="inputFolderName"
+              placeholder="เช่น เตรียมสอบคณิต, ฟิสิกส์, เคมี"
+              required
+              class="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-[#100820] text-slate-800 dark:text-white border border-slate-200 dark:border-purple-800/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
           <button
             type="submit"
             class="w-full bg-purple-700 hover:bg-purple-600 active:scale-95 transition text-white text-sm font-medium py-2.5 rounded-xl shadow-sm"
           >
-            บันทึกและเข้าใช้งานห้องนี้
+            สร้างโฟลเดอร์
           </button>
         </form>
       </div>
@@ -160,7 +266,26 @@
 
     <!-- ==================== SECTION 1: REMINDERS ==================== -->
     <main id="section-reminders" class="p-4 flex-1 space-y-4">
-      <!-- ฟอร์มเพิ่มรายการใหม่ (ช่องเลือกวัน-เวลาแบบปฏิทิน) -->
+      <!-- แถบโฟลเดอร์ (แยกวิชา / หัวข้อ) -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-[11px] font-semibold text-slate-500 dark:text-purple-300/80 flex items-center gap-1">
+            <i class="fa-solid fa-folder-open text-purple-600 dark:text-fuchsia-400"></i> โฟลเดอร์วิชา / หมวดหมู่
+          </span>
+          <button
+            type="button"
+            onclick="openFolderModal()"
+            class="text-[11px] font-semibold text-purple-700 dark:text-fuchsia-300 hover:underline flex items-center gap-1"
+          >
+            <i class="fa-solid fa-plus"></i> สร้างโฟลเดอร์
+          </button>
+        </div>
+        <div id="folderTabsBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <!-- ปุ่มโฟลเดอร์จะถูกสร้างด้วย JS -->
+        </div>
+      </div>
+
+      <!-- ฟอร์มเพิ่มรายการใหม่ (ช่องเลือกวัน-เวลาแบบปฏิทิน + เลือกโฟลเดอร์) -->
       <form id="reminderForm" class="bg-purple-50/70 dark:bg-[#1a0e30]/90 p-4 rounded-2xl border border-purple-200/80 dark:border-purple-800/50 shadow-xs space-y-3">
         <input
           type="text"
@@ -176,6 +301,13 @@
             id="taskDate"
             class="flex-1 px-3 py-2 text-xs text-slate-700 dark:text-purple-100 bg-white dark:bg-[#100820] border border-purple-200 dark:border-purple-800/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
           />
+          <select
+            id="taskFolderSelect"
+            aria-label="เลือกโฟลเดอร์"
+            class="max-w-[130px] px-2.5 py-2 text-xs text-slate-700 dark:text-purple-100 bg-white dark:bg-[#100820] border border-purple-200 dark:border-purple-800/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
+          >
+            <option value="">ทั่วไป</option>
+          </select>
           <button
             type="submit"
             class="bg-purple-700 hover:bg-purple-600 active:scale-95 transition text-white text-sm font-medium px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm shrink-0"
@@ -201,7 +333,7 @@
 
       <!-- แถบสรุปสถานะ & ตัวกรองด่วน -->
       <div id="quickFilterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        <button type="button" onclick="setFilterMode('all')" id="filter-all" class="shrink-0 text-[11px] font-semibold px-3 py-1 rounded-full bg-purple-700 text-white transition">
+        <button type="button" onclick="setFilterMode('all')" id="filter-all" class="shrink-0 text-[11px] font-semibold px-3 py-1 rounded-full bg-purple-700 text-white transition ring-2 ring-purple-400">
           ทั้งหมด <span id="cnt-all">0</span>
         </button>
         <button type="button" onclick="setFilterMode('urgent')" id="filter-urgent" class="shrink-0 text-[11px] font-medium px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50 hover:bg-rose-100 transition">
@@ -218,7 +350,7 @@
       <!-- รายการแจ้งเตือนแยกตามหมวดหมู่ -->
       <div class="space-y-4">
         <div class="flex items-center justify-between px-1">
-          <h2 class="text-sm font-semibold text-slate-700 dark:text-purple-100">รายการของคุณ</h2>
+          <h2 id="currentFolderHeading" class="text-sm font-semibold text-slate-700 dark:text-purple-100">รายการของคุณ</h2>
           <span id="taskCount" class="text-xs font-medium bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-200 px-2.5 py-0.5 rounded-full">กำลังโหลด...</span>
         </div>
 
@@ -253,7 +385,7 @@
             <i class="fa-solid fa-robot"></i>
           </div>
           <div class="bg-white dark:bg-[#1c0f36] p-3 rounded-2xl rounded-tl-none shadow-xs border border-purple-100 dark:border-purple-800/50 text-sm text-slate-700 dark:text-purple-100 max-w-[82%]">
-            สวัสดีครับ! ยินดีต้อนรับสู่ <b>Deadline Zero</b> สั่งให้ผมเพิ่มรายการ จัดลำดับงาน หรือสรุปเดดไลน์ค้างให้ได้เลยครับ 😊
+            สวัสดีครับ! ยินดีต้อนรับสู่ <b>Deadline Zero</b> สั่งให้ผมเพิ่มรายการ แยกโฟลเดอร์วิชา จัดลำดับงาน หรือสรุปเดดไลน์ค้างให้ได้เลยครับ 😊
           </div>
         </div>
       </div>
@@ -294,7 +426,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import {
-      getFirestore, collection, addDoc, onSnapshot,
+      getFirestore, collection, addDoc, onSnapshot, getDocs,
       doc, updateDoc, deleteDoc, query, where, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
     import { getAI, getGenerativeModel, GoogleAIBackend, Schema } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
@@ -325,6 +457,9 @@
               }),
               dueDate: Schema.string({
                 description: "Optional due date and time in local ISO format YYYY-MM-DDTHH:MM (e.g., 2026-12-01T12:00). Leave empty string if no specific time is given."
+              }),
+              folder: Schema.string({
+                description: "Optional subject or folder name if mentioned (e.g., เตรียมสอบคณิต, ฟิสิกส์). Leave empty string if none."
               })
             },
             required: ["title"]
@@ -342,10 +477,19 @@
     let activeUserId = localStorage.getItem("dz_user_id") || "";
     let activeNtfyTopic = localStorage.getItem("dz_ntfy_topic") || "reminder-001";
     let unsubscribeSnapshot = null;
+    let unsubscribeFolders = null;
     let activeFilterMode = "all";
+    let activeFolderName = "ALL"; // "ALL" = ทั้งหมด, "" = ทั่วไป, หรือชื่อโฟลเดอร์
 
     let currentReminders = [];
+    let currentFolders = [];
     const notifiedIds = new Set(JSON.parse(localStorage.getItem("dz_notified_ids") || "[]"));
+
+    async function hashPin(pinStr) {
+      const data = new TextEncoder().encode(pinStr);
+      const buf = await crypto.subtle.digest("SHA-256", data);
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
 
     function saveNotifiedIds() {
       localStorage.setItem("dz_notified_ids", JSON.stringify([...notifiedIds]));
@@ -371,7 +515,6 @@
 
     applyThemeMode(localStorage.getItem("dz_theme") || "dark");
 
-    // แปลงระยะเวลาคงเหลือเป็นข้อความภาษาไทยที่เข้าใจง่าย เช่น "เหลืออีก 2 ชม. 15 นาที" หรือ "เหลืออีก 42 นาที"
     function formatRemainingThai(diffMs) {
       const totalMinutes = Math.max(1, Math.floor(diffMs / 60000));
       const days = Math.floor(totalMinutes / (60 * 24));
@@ -434,7 +577,6 @@
         };
       }
 
-      // ใกล้ถึงเวลาภายใน 6 ชั่วโมง -> สีแดงสดและระบุเวลาที่เหลือจริง
       if (diffMs <= sixHoursMs) {
         const remText = formatRemainingThai(diffMs);
         return {
@@ -479,6 +621,129 @@
       });
       renderCategorizedReminders();
     };
+
+    // ==================== โฟลเดอร์ (Folders) ====================
+    const foldersCol = collection(db, "deadline_zero_folders");
+
+    function startListeningFolders(userId) {
+      if (unsubscribeFolders) unsubscribeFolders();
+      const qF = query(foldersCol, where("userId", "==", userId));
+      unsubscribeFolders = onSnapshot(qF, (snap) => {
+        currentFolders = [];
+        snap.forEach((d) => currentFolders.push({ id: d.id, ...d.data() }));
+        renderFolderUI();
+      });
+    }
+
+    function renderFolderUI() {
+      const bar = document.getElementById("folderTabsBar");
+      const selectEl = document.getElementById("taskFolderSelect");
+      const headingEl = document.getElementById("currentFolderHeading");
+
+      const folderNames = currentFolders.map((f) => f.name).filter(Boolean);
+
+      // อัปเดต dropdown เลือกโฟลเดอร์ในฟอร์มเพิ่มงาน
+      const prevSelectVal = selectEl.value;
+      selectEl.innerHTML = `<option value="">📁 ทั่วไป</option>`;
+      folderNames.forEach((name) => {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = `📁 ${name}`;
+        selectEl.appendChild(opt);
+      });
+      if (activeFolderName !== "ALL" && activeFolderName !== "" && folderNames.includes(activeFolderName)) {
+        selectEl.value = activeFolderName;
+      } else if (prevSelectVal && folderNames.includes(prevSelectVal)) {
+        selectEl.value = prevSelectVal;
+      }
+
+      // อัปเดตปุ่มแท็บโฟลเดอร์
+      bar.innerHTML = "";
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.onclick = () => selectFolder("ALL");
+      const isAll = activeFolderName === "ALL";
+      allBtn.className = `shrink-0 text-[11px] px-3 py-1 rounded-full border transition ${
+        isAll
+          ? "bg-purple-700 text-white border-purple-700 font-semibold"
+          : "bg-white dark:bg-[#190d30] text-slate-600 dark:text-purple-200 border-purple-200 dark:border-purple-800/60"
+      }`;
+      allBtn.textContent = `ทั้งหมด (${currentReminders.length})`;
+      bar.appendChild(allBtn);
+
+      const genCount = currentReminders.filter((r) => !r.folder).length;
+      const genBtn = document.createElement("button");
+      genBtn.type = "button";
+      genBtn.onclick = () => selectFolder("");
+      const isGen = activeFolderName === "";
+      genBtn.className = `shrink-0 text-[11px] px-3 py-1 rounded-full border transition ${
+        isGen
+          ? "bg-purple-700 text-white border-purple-700 font-semibold"
+          : "bg-white dark:bg-[#190d30] text-slate-600 dark:text-purple-200 border-purple-200 dark:border-purple-800/60"
+      }`;
+      genBtn.textContent = `ทั่วไป (${genCount})`;
+      bar.appendChild(genBtn);
+
+      folderNames.forEach((fName) => {
+        const count = currentReminders.filter((r) => r.folder === fName).length;
+        const fBtn = document.createElement("button");
+        fBtn.type = "button";
+        fBtn.onclick = () => selectFolder(fName);
+        const isActive = activeFolderName === fName;
+        fBtn.className = `shrink-0 text-[11px] px-3 py-1 rounded-full border transition flex items-center gap-1 ${
+          isActive
+            ? "bg-fuchsia-700 text-white border-fuchsia-700 font-semibold"
+            : "bg-fuchsia-50/70 dark:bg-fuchsia-950/40 text-fuchsia-800 dark:text-fuchsia-200 border-fuchsia-200 dark:border-fuchsia-800/50"
+        }`;
+        fBtn.innerHTML = `<i class="fa-regular fa-folder"></i> <span>${escapeHtml(fName)}</span> <span>(${count})</span>`;
+        bar.appendChild(fBtn);
+      });
+
+      if (headingEl) {
+        if (activeFolderName === "ALL") headingEl.textContent = "รายการของคุณ (ทุกโฟลเดอร์)";
+        else if (activeFolderName === "") headingEl.textContent = "รายการของคุณ • ทั่วไป";
+        else headingEl.textContent = `รายการของคุณ • ${activeFolderName}`;
+      }
+    }
+
+    window.selectFolder = function (folderVal) {
+      activeFolderName = folderVal;
+      if (folderVal !== "ALL" && folderVal !== "") {
+        document.getElementById("taskFolderSelect").value = folderVal;
+      }
+      renderFolderUI();
+      renderCategorizedReminders();
+    };
+
+    window.openFolderModal = function () {
+      if (!activeUserId) {
+        openUserModal();
+        return;
+      }
+      document.getElementById("inputFolderName").value = "";
+      document.getElementById("folderModal").classList.remove("hidden");
+    };
+
+    window.closeFolderModal = function () {
+      document.getElementById("folderModal").classList.add("hidden");
+    };
+
+    document.getElementById("folderCreateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("inputFolderName").value.trim();
+      if (!name || !activeUserId) return;
+
+      const exists = currentFolders.some((f) => f.name.toLowerCase() === name.toLowerCase());
+      if (!exists) {
+        await addDoc(foldersCol, {
+          userId: activeUserId,
+          name: name,
+          createdAt: serverTimestamp()
+        });
+      }
+      closeFolderModal();
+      selectFolder(name);
+    });
 
     let swRegistration = null;
     if ("serviceWorker" in navigator) {
@@ -622,6 +887,10 @@
         ? new Date(data.dueDate).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })
         : "ไม่ระบุเวลา";
 
+      const folderBadge = data.folder
+        ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-fuchsia-100 dark:bg-fuchsia-950/70 text-fuchsia-800 dark:text-fuchsia-200 border border-fuchsia-200 dark:border-fuchsia-800/60"><i class="fa-regular fa-folder mr-0.5"></i>${escapeHtml(data.folder)}</span>`
+        : "";
+
       item.innerHTML = `
         <div class="flex items-center gap-3 flex-1 min-w-0">
           <button type="button" onclick="toggleDone('${data.id}', ${!data.done})" class="text-lg ${data.done ? 'text-emerald-500' : 'text-slate-300 dark:text-purple-500/60 hover:text-purple-500'} transition shrink-0">
@@ -631,12 +900,13 @@
             <div class="flex items-center gap-1.5 flex-wrap">
               <p class="text-sm font-medium text-slate-800 dark:text-purple-100 truncate ${data.done ? 'line-through text-slate-400 dark:text-purple-400/50' : ''}">${escapeHtml(data.title)}</p>
               <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeInfo.badgeClass}">${badgeInfo.badgeText}</span>
+              ${folderBadge}
             </div>
             <p class="text-[11px] text-slate-400 dark:text-purple-300/70 mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${formattedDate}</p>
           </div>
         </div>
         <div class="flex items-center gap-0.5 ml-1.5 shrink-0">
-          <button type="button" title="ทำซ้ำรายการนี้" onclick="duplicateTask('${escapeAttr(data.title)}', '${escapeAttr(data.dueDate || "")}')" class="text-slate-300 dark:text-purple-400/60 hover:text-purple-600 dark:hover:text-fuchsia-300 p-1.5 transition">
+          <button type="button" title="ทำซ้ำรายการนี้" onclick="duplicateTask('${escapeAttr(data.title)}', '${escapeAttr(data.dueDate || "")}', '${escapeAttr(data.folder || "")}')" class="text-slate-300 dark:text-purple-400/60 hover:text-purple-600 dark:hover:text-fuchsia-300 p-1.5 transition">
             <i class="fa-regular fa-copy text-xs"></i>
           </button>
           <button type="button" title="ลบรายการ" onclick="removeTask('${data.id}')" class="text-slate-300 dark:text-purple-500/50 hover:text-rose-500 p-1.5 transition">
@@ -652,11 +922,17 @@
       listEl.innerHTML = "";
 
       const nowMs = Date.now();
+      const folderScoped = currentReminders.filter((r) => {
+        if (activeFolderName === "ALL") return true;
+        if (activeFolderName === "") return !r.folder;
+        return r.folder === activeFolderName;
+      });
+
       let urgentCount = 0;
       let soonCount = 0;
       let overdueCount = 0;
 
-      currentReminders.forEach((r) => {
+      folderScoped.forEach((r) => {
         if (r.done) return;
         const c = classifyReminder(r, nowMs);
         if (c.key === "urgent") urgentCount++;
@@ -668,12 +944,12 @@
       const cntUrgent = document.getElementById("cnt-urgent");
       const cntSoon = document.getElementById("cnt-soon");
       const cntOverdue = document.getElementById("cnt-overdue");
-      if (cntAll) cntAll.textContent = currentReminders.length;
+      if (cntAll) cntAll.textContent = folderScoped.length;
       if (cntUrgent) cntUrgent.textContent = urgentCount;
       if (cntSoon) cntSoon.textContent = soonCount;
       if (cntOverdue) cntOverdue.textContent = overdueCount;
 
-      const filtered = currentReminders.filter((item) => {
+      const filtered = folderScoped.filter((item) => {
         if (activeFilterMode === "all") return true;
         const info = classifyReminder(item, nowMs);
         return info.key === activeFilterMode;
@@ -682,7 +958,7 @@
       if (filtered.length === 0) {
         const emptyMsg = currentReminders.length === 0
           ? `ยังไม่มีรายการแจ้งเตือนในห้อง Deadline Zero ของ <b>${escapeHtml(activeUserId)}</b> ลองเพิ่มรายการแรกด้านบนเลย!`
-          : `ไม่พบรายการในตัวกรองที่เลือกครับ`;
+          : `ไม่พบรายการในโฟลเดอร์หรือตัวกรองที่เลือกครับ`;
         listEl.innerHTML = `<p class="text-center text-xs text-slate-400 dark:text-purple-300/70 py-8">${emptyMsg}</p>`;
         return;
       }
@@ -805,10 +1081,40 @@
       }
     });
 
+    // ==================== PIN AUTH & CHANGE PIN ====================
+    const usersCol = collection(db, "deadline_zero_users");
+
+    window.switchAuthModalMode = function (mode) {
+      const loginForm = document.getElementById("userSetupForm");
+      const changeForm = document.getElementById("changePinForm");
+      const tabLogin = document.getElementById("modeLoginTab");
+      const tabChange = document.getElementById("modeChangePinTab");
+      const errEl = document.getElementById("authErrorMsg");
+      const msgEl = document.getElementById("changePinMsg");
+
+      errEl.classList.add("hidden");
+      msgEl.classList.add("hidden");
+
+      if (mode === "changePin") {
+        loginForm.classList.add("hidden");
+        changeForm.classList.remove("hidden");
+        tabChange.className = "text-xs font-semibold py-1.5 rounded-xl bg-purple-700 text-white transition";
+        tabLogin.className = "text-xs font-medium py-1.5 rounded-xl text-slate-600 dark:text-purple-300 transition";
+        document.getElementById("changePinUserLabel").textContent = activeUserId || "ยังไม่ได้เข้าสู่ระบบ";
+      } else {
+        changeForm.classList.add("hidden");
+        loginForm.classList.remove("hidden");
+        tabLogin.className = "text-xs font-semibold py-1.5 rounded-xl bg-purple-700 text-white transition";
+        tabChange.className = "text-xs font-medium py-1.5 rounded-xl text-slate-600 dark:text-purple-300 transition";
+      }
+    };
+
     window.openUserModal = () => {
       document.getElementById("inputUserId").value = activeUserId;
+      document.getElementById("inputPinCode").value = "";
       document.getElementById("inputNtfyTopic").value = activeNtfyTopic;
       document.getElementById("closeModalBtn").style.display = activeUserId ? "block" : "none";
+      switchAuthModalMode("login");
       document.getElementById("userModal").classList.remove("hidden");
     };
 
@@ -817,21 +1123,126 @@
       document.getElementById("userModal").classList.add("hidden");
     };
 
-    document.getElementById("userSetupForm").addEventListener("submit", (e) => {
+    document.getElementById("userSetupForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const newId = document.getElementById("inputUserId").value.trim().toLowerCase();
+      const pinVal = document.getElementById("inputPinCode").value.trim();
       const newTopic = document.getElementById("inputNtfyTopic").value.trim();
+      const errEl = document.getElementById("authErrorMsg");
+      const submitBtn = document.getElementById("authSubmitBtn");
+
+      errEl.classList.add("hidden");
 
       if (!newId) return;
+      if (!/^\d{6}$/.test(pinVal)) {
+        errEl.textContent = "กรุณากรอกรหัส PIN เป็นตัวเลข 6 หลักครับ";
+        errEl.classList.remove("hidden");
+        return;
+      }
 
-      activeUserId = newId;
-      activeNtfyTopic = newTopic;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "กำลังตรวจสอบ PIN...";
 
-      localStorage.setItem("dz_user_id", activeUserId);
-      localStorage.setItem("dz_ntfy_topic", activeNtfyTopic);
+      try {
+        const pinHash = await hashPin(pinVal);
+        const qU = query(usersCol, where("userId", "==", newId));
+        const snap = await getDocs(qU);
 
-      document.getElementById("userModal").classList.add("hidden");
-      startListeningForUser(activeUserId);
+        if (!snap.empty) {
+          const userDoc = snap.docs[0];
+          const userData = userDoc.data();
+          if (userData.pinHash !== pinHash) {
+            errEl.textContent = "รหัส PIN 6 หลักไม่ถูกต้องสำหรับผู้ใช้นี้ครับ";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          await updateDoc(doc(db, "deadline_zero_users", userDoc.id), {
+            ntfyTopic: newTopic
+          });
+        } else {
+          await addDoc(usersCol, {
+            userId: newId,
+            pinHash: pinHash,
+            ntfyTopic: newTopic,
+            createdAt: serverTimestamp()
+          });
+        }
+
+        activeUserId = newId;
+        activeNtfyTopic = newTopic;
+        activeFolderName = "ALL";
+
+        localStorage.setItem("dz_user_id", activeUserId);
+        localStorage.setItem("dz_ntfy_topic", activeNtfyTopic);
+
+        document.getElementById("userModal").classList.add("hidden");
+        startListeningForUser(activeUserId);
+      } catch (err) {
+        errEl.textContent = "เกิดข้อผิดพลาด: " + err.message;
+        errEl.classList.remove("hidden");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "ยืนยันและเข้าใช้งานห้องนี้";
+      }
+    });
+
+    document.getElementById("changePinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("changePinMsg");
+      const btnEl = document.getElementById("changePinBtn");
+      const oldPin = document.getElementById("oldPinInput").value.trim();
+      const newPin = document.getElementById("newPinInput").value.trim();
+
+      msgEl.classList.remove("hidden", "text-rose-500", "text-emerald-500");
+
+      if (!activeUserId) {
+        msgEl.textContent = "กรุณาเข้าสู่ระบบก่อนเปลี่ยน PIN ครับ";
+        msgEl.classList.add("text-rose-500");
+        return;
+      }
+      if (!/^\d{6}$/.test(oldPin) || !/^\d{6}$/.test(newPin)) {
+        msgEl.textContent = "PIN เดิมและ PIN ใหม่ต้องเป็นตัวเลข 6 หลักครับ";
+        msgEl.classList.add("text-rose-500");
+        return;
+      }
+
+      btnEl.disabled = true;
+      btnEl.textContent = "กำลังอัปเดต PIN...";
+
+      try {
+        const oldHash = await hashPin(oldPin);
+        const newHash = await hashPin(newPin);
+        const qU = query(usersCol, where("userId", "==", activeUserId));
+        const snap = await getDocs(qU);
+
+        if (snap.empty) {
+          msgEl.textContent = "ไม่พบข้อมูลผู้ใช้นี้ในระบบครับ";
+          msgEl.classList.add("text-rose-500");
+          return;
+        }
+
+        const userDoc = snap.docs[0];
+        if (userDoc.data().pinHash !== oldHash) {
+          msgEl.textContent = "PIN เดิมไม่ถูกต้องครับ";
+          msgEl.classList.add("text-rose-500");
+          return;
+        }
+
+        await updateDoc(doc(db, "deadline_zero_users", userDoc.id), {
+          pinHash: newHash
+        });
+
+        document.getElementById("oldPinInput").value = "";
+        document.getElementById("newPinInput").value = "";
+        msgEl.textContent = "✅ เปลี่ยนรหัส PIN 6 หลักเรียบร้อยแล้วครับ!";
+        msgEl.classList.add("text-emerald-500");
+      } catch (err) {
+        msgEl.textContent = "เปลี่ยน PIN ไม่สำเร็จ: " + err.message;
+        msgEl.classList.add("text-rose-500");
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = "บันทึกรหัส PIN ใหม่";
+      }
     });
 
     const remindersCol = collection(db, "deadline_zero_reminders");
@@ -839,6 +1250,8 @@
     function startListeningForUser(userId) {
       document.getElementById("currentUserDisplay").textContent = userId;
       document.getElementById("taskCount").textContent = "กำลังโหลด...";
+
+      startListeningFolders(userId);
 
       if (unsubscribeSnapshot) {
         unsubscribeSnapshot();
@@ -858,6 +1271,7 @@
           return timeB - timeA;
         });
 
+        renderFolderUI();
         renderCategorizedReminders();
 
         const pendingCount = currentReminders.filter(r => !r.done).length;
@@ -871,14 +1285,14 @@
     if (activeUserId) {
       startListeningForUser(activeUserId);
     } else {
-      document.getElementById("currentUserDisplay").textContent = "ยังไม่ได้ตั้งรหัสผู้ใช้";
+      document.getElementById("currentUserDisplay").textContent = "ยังไม่ได้เข้าสู่ระบบ";
       openUserModal();
     }
 
-    async function createReminderInFirestore(title, dueDateStr = "") {
+    async function createReminderInFirestore(title, dueDateStr = "", folderStr = "") {
       if (!activeUserId) {
         openUserModal();
-        throw new Error("ยังไม่ได้ตั้งรหัสผู้ใช้");
+        throw new Error("ยังไม่ได้เข้าสู่ระบบ");
       }
 
       const cleanTitle = String(title || "").trim();
@@ -894,20 +1308,33 @@
         }
       }
 
+      const cleanFolder = String(folderStr || "").trim();
+      if (cleanFolder) {
+        const alreadyExists = currentFolders.some((f) => f.name.toLowerCase() === cleanFolder.toLowerCase());
+        if (!alreadyExists) {
+          await addDoc(foldersCol, {
+            userId: activeUserId,
+            name: cleanFolder,
+            createdAt: serverTimestamp()
+          });
+        }
+      }
+
       const docRef = await addDoc(remindersCol, {
         userId: activeUserId,
         title: cleanTitle,
         dueDate: cleanDueDate,
+        folder: cleanFolder,
         done: false,
         createdAt: serverTimestamp()
       });
 
-      return { id: docRef.id, title: cleanTitle, dueDate: cleanDueDate };
+      return { id: docRef.id, title: cleanTitle, dueDate: cleanDueDate, folder: cleanFolder };
     }
 
-    window.duplicateTask = async function (title, dueDate) {
+    window.duplicateTask = async function (title, dueDate, folder) {
       try {
-        await createReminderInFirestore(title, dueDate);
+        await createReminderInFirestore(title, dueDate, folder);
       } catch (err) {
         alert("ทำซ้ำไม่สำเร็จ: " + err.message);
       }
@@ -922,13 +1349,14 @@
 
       const titleInput = document.getElementById("taskTitle");
       const dateInput = document.getElementById("taskDate");
+      const folderSelect = document.getElementById("taskFolderSelect");
 
       const title = titleInput.value.trim();
       if (!title) return;
 
       titleInput.value = "";
       try {
-        await createReminderInFirestore(title, dateInput.value || "");
+        await createReminderInFirestore(title, dateInput.value || "", folderSelect.value || "");
         dateInput.value = "";
       } catch (err) {
         alert("บันทึกไม่สำเร็จ: " + err.message);
@@ -957,14 +1385,17 @@
 
       const nowLocal = formatLocalDateTime(new Date());
       const nowMs = Date.now();
+      const folderListText = currentFolders.length > 0
+        ? currentFolders.map((f) => f.name).join(", ")
+        : "ยังไม่มีโฟลเดอร์พิเศษ";
       const taskContext = currentReminders.length > 0
         ? currentReminders.map((t, i) => {
             const cat = classifyReminder(t, nowMs);
-            return `${i + 1}. ${t.title} [${cat.label}] (${t.done ? "เสร็จแล้ว" : "ยังไม่เสร็จ"}, เวลา: ${t.dueDate || "ไม่ระบุ"})`;
+            return `${i + 1}. ${t.title} [โฟลเดอร์: ${t.folder || "ทั่วไป"}] [${cat.label}] (${t.done ? "เสร็จแล้ว" : "ยังไม่เสร็จ"}, เวลา: ${t.dueDate || "ไม่ระบุ"})`;
           }).join("\n")
         : "ยังไม่มีรายการในระบบ";
 
-      const fullPrompt = `เวลาปัจจุบันในเครื่อง (ค.ศ.): ${nowLocal}\nผู้ใช้ปัจจุบัน: ${activeUserId}\nรายการ Reminder ของผู้ใช้คนนี้:\n${taskContext}\n\nคำถาม/คำขอของผู้ใช้: ${userText}`;
+      const fullPrompt = `เวลาปัจจุบันในเครื่อง (ค.ศ.): ${nowLocal}\nผู้ใช้ปัจจุบัน: ${activeUserId}\nโฟลเดอร์ที่มี: ${folderListText}\nรายการ Reminder ของผู้ใช้คนนี้:\n${taskContext}\n\nคำถาม/คำขอของผู้ใช้: ${userText}`;
 
       try {
         const result = await model.generateContent(fullPrompt);
@@ -978,8 +1409,8 @@
             if (call.name === "add_reminder") {
               const args = call.args || {};
               try {
-                const saved = await createReminderInFirestore(args.title, args.dueDate || "");
-                addedSummary.push(`"${saved.title}" (${saved.dueDate || "ไม่ระบุเวลา"})`);
+                const saved = await createReminderInFirestore(args.title, args.dueDate || "", args.folder || "");
+                addedSummary.push(`"${saved.title}" (${saved.dueDate || "ไม่ระบุเวลา"}${saved.folder ? ` • ${saved.folder}` : ""})`);
                 toolResponses.push({
                   functionResponse: {
                     name: "add_reminder",
@@ -987,7 +1418,8 @@
                       success: true,
                       id: saved.id,
                       title: saved.title,
-                      dueDate: saved.dueDate || "ไม่ระบุเวลา"
+                      dueDate: saved.dueDate || "ไม่ระบุเวลา",
+                      folder: saved.folder || "ทั่วไป"
                     }
                   }
                 });
